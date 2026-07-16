@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EchoEnglish - 영어 발음 교정 및 번역 연습</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Pretendard', sans-serif;
+        }
+        /* 마이크 녹음 중 애니메이션 */
+        .pulse-ring {
+            animation: pulse 1.5s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 0.8; }
+            50% { transform: scale(1.15); opacity: 0.4; }
+            100% { transform: scale(1); opacity: 0.8; }
+        }
+        .record-active {
+            animation: pulse-red 1.2s infinite;
+        }
+        @keyframes pulse-red {
+            0%, 100% { background-color: #ef4444; box-shadow: 0 0 0 0px rgba(239, 68, 68, 0.7); }
+            50% { background-color: #dc2626; box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- 상단 네비게이션 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <span class="text-3xl">🗣️</span>
+                <div>
+                    <h1 class="text-xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">EchoEnglish</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">상황별 회화 연습 & 인공지능 발음 정밀 피드백</p>
+                </div>
+            </div>
+            
+            <!-- 상단 통계 요약 (데스크탑) -->
+            <div class="hidden md:flex items-center gap-6 text-sm">
+                <div class="bg-blue-50 px-3 py-1.5 rounded-lg flex items-center gap-2">
+                    <span class="text-blue-600 font-semibold">평균 정확도:</span>
+                    <span id="global-avg-score" class="font-bold text-blue-700">0%</span>
+                </div>
+                <div class="bg-emerald-50 px-3 py-1.5 rounded-lg flex items-center gap-2">
+                    <span class="text-emerald-600 font-semibold">오늘 연습량:</span>
+                    <span id="global-practice-count" class="font-bold text-emerald-700">0회</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 레이아웃 -->
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- 왼쪽 패널: 카테고리 & 문장 목록 (4/12 영역) -->
+        <section class="lg:col-span-4 flex flex-col gap-4">
+            <!-- 카테고리 탭 -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+                <h2 class="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3">연습 상황 선택</h2>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-2" id="category-list">
+                    <!-- JS로 카테고리 동적 생성 -->
+                </div>
+            </div>
+
+            <!-- 현재 카테고리 문장 목록 -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex-grow flex flex-col min-h-[300px]">
+                <div class="flex items-center justify-between mb-3 border-b border-slate-100 pb-2">
+                    <h2 class="font-bold text-slate-700 flex items-center gap-2">
+                        <span id="current-category-emoji">✈️</span>
+                        <span id="current-category-title">공항 (Airport)</span>
+                    </h2>
+                    <span class="text-xs text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full font-medium" id="sentence-count">4개 문장</span>
+                </div>
+                <!-- 문장 스크롤 영역 -->
+                <div class="space-y-2 overflow-y-auto max-h-[350px] lg:max-h-[450px] flex-grow pr-1" id="sentence-list">
+                    <!-- JS로 문장 목록 동적 생성 -->
+                </div>
+            </div>
+        </section>
+
+        <!-- 오른쪽 패널: 연습 대시보드 (8/12 영역) -->
+        <section class="lg:col-span-8 flex flex-col gap-6">
+            
+            <!-- 메인 학습 카드 -->
+            <div class="bg-white rounded-2xl p-6 md:p-8 shadow-sm border border-slate-100 relative overflow-hidden flex flex-col justify-between min-h-[320px]">
+                <!-- 배경 그라데이션 장식 -->
+                <div class="absolute top-0 right-0 w-32 h-32 bg-blue-50 rounded-full blur-3xl -z-10"></div>
+                
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <span class="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full uppercase tracking-wider">Today's Target</span>
+                        <!-- TTS 발음 듣기 버튼 -->
+                        <button id="btn-tts" class="flex items-center gap-2 text-sm text-slate-600 hover:text-indigo-600 hover:bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl transition">
+                            <span>🔊 원어민 발음 듣기</span>
+                        </button>
+                    </div>
+
+                    <!-- 영어 원문 문장 -->
+                    <h3 id="target-english" class="text-2xl md:text-3xl font-bold text-slate-800 leading-snug tracking-tight my-4">
+                        Please select a sentence from the left list.
+                    </h3>
+
+                    <!-- 한국어 번역 및 문장 가이드 -->
+                    <div class="bg-slate-50 rounded-xl p-4 border border-slate-100/80">
+                        <p id="target-korean" class="text-slate-600 text-base md:text-lg font-medium">
+                            왼쪽 목록에서 문장을 선택하시면 즉시 발음 교정 연습을 시작할 수 있습니다.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 팁 안내 -->
+                <div class="mt-6 flex items-start gap-2.5 text-xs text-slate-400">
+                    <span>💡</span>
+                    <p>마이크 버튼을 클릭한 뒤, 알림음이 나면 위 영어를 천천히 큰 소리로 따라 읽으세요. 완료 후 마이크를 한 번 더 클릭하세요.</p>
+                </div>
+            </div>
+
+            <!-- 발음 실시간 측정 & 녹음 제어 구역 -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col md:flex-row items-center justify-between gap-6">
+                <!-- 녹음 컨트롤 -->
+                <div class="flex flex-col items-center md:items-start gap-2 w-full md:w-auto">
+                    <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Pronunciation Voice Recorder</span>
+                    <div class="flex items-center gap-4 mt-2">
+                        <!-- 마이크 버튼 -->
+                        <button id="btn-record" class="w-16 h-16 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center shadow-lg transition-all transform hover:scale-105 active:scale-95 focus:outline-none">
+                            <span id="record-icon" class="text-2xl">🎤</span>
+                        </button>
+                        <div>
+                            <p id="record-status" class="font-bold text-slate-700">대기 중</p>
+                            <p id="record-timer" class="text-xs text-slate-400">클릭하면 녹음이 시작됩니다.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- API 제약 대안: 가상 테스트 버튼 -->
+                <div class="border-t md:border-t-0 md:border-l border-slate-100 pt-4 md:pt-0 md:pl-6 flex flex-col gap-2 w-full md:w-80">
+                    <label class="text-xs font-semibold text-slate-400 uppercase">인식 제한 시 가상 테스트 입력</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="simulated-text" placeholder="예: I would like a window seat please" class="flex-grow text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                        <button id="btn-simulate" class="text-xs bg-slate-100 hover:bg-slate-200 font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 transition">체크</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 실시간 결과 피드백 패널 -->
+            <div id="result-panel" class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hidden">
+                <div class="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+                    <h4 class="font-bold text-slate-800 flex items-center gap-2">
+                        <span>📊</span> 발음 분석 리포트
+                    </h4>
+                    <span id="badge-score-rating" class="text-xs font-bold px-2.5 py-1 rounded-full"></span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                    <!-- 종합 점수 (원형 그래프 형상) -->
+                    <div class="md:col-span-4 flex flex-col items-center justify-center p-4 bg-slate-50 rounded-xl border border-slate-100">
+                        <span class="text-xs text-slate-400 font-semibold mb-2">종합 발음 점수</span>
+                        <div class="relative w-28 h-28 flex items-center justify-center rounded-full border-8 border-slate-200" id="score-circle">
+                            <span id="analysis-score" class="text-3xl font-black text-slate-800">0</span>
+                            <span class="text-xs text-slate-400 ml-0.5">/100</span>
+                        </div>
+                    </div>
+
+                    <!-- 상세 교정 단어 피드백 -->
+                    <div class="md:col-span-8 space-y-4">
+                        <div>
+                            <span class="text-xs text-slate-400 font-semibold block mb-1">정밀 단어별 분석 (색상 피드백)</span>
+                            <!-- 색상 의미 안내 -->
+                            <div class="flex gap-4 text-xs mb-2">
+                                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-green-500"></span>정확함</span>
+                                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-yellow-500"></span>주의</span>
+                                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>누락/틀림</span>
+                            </div>
+                            <!-- 실제 발음 매칭 하이라이트 문장 -->
+                            <div class="p-3 bg-slate-900 rounded-xl text-lg md:text-xl font-medium leading-relaxed tracking-wide text-slate-200" id="analysis-highlighted">
+                                <!-- 여기에 하이라이트 단어들이 삽입됨 -->
+                            </div>
+                        </div>
+
+                        <div>
+                            <span class="text-xs text-slate-400 font-semibold block mb-1">인식된 원시 텍스트</span>
+                            <p id="analysis-raw" class="text-sm font-medium text-slate-500 italic">"..."</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 최근 학습 히스토리 -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                        <span>🕒</span> 연습 히스토리
+                    </h3>
+                    <button id="btn-clear-history" class="text-xs text-red-500 hover:underline">기록 초기화</button>
+                </div>
+                <div class="space-y-2 max-h-48 overflow-y-auto" id="history-list">
+                    <!-- 히스토리 내역 동적 삽입 -->
+                    <p class="text-sm text-slate-400 text-center py-4">아직 연습한 내역이 없습니다. 첫 발음을 녹음해보세요!</p>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- 푸터 -->
+    <footer class="bg-slate-900 text-slate-400 mt-12 border-t border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-2">
+                <span class="text-xl">🗣️</span>
+                <span class="font-bold text-white text-base">EchoEnglish</span>
+            </div>
+            <p class="text-xs text-slate-500">© 2026 EchoEnglish. Powered by Web Speech APIs & JS Sequence Matching.</p>
+        </div>
+    </footer>
+
+    <!-- 알림용 플로팅 토스트 컴포넌트 -->
+    <div id="toast" class="fixed bottom-6 right-6 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 transition-all transform translate-y-20 opacity-0 pointer-events-none z-50">
+        <span id="toast-icon">ℹ️</span>
+        <span id="toast-msg" class="text-sm font-medium">안내 메시지입니다.</span>
+    </div>
+
+    <!-- 스크립트 작성 -->
+    <script>
+        // 상황별 영어 문장 데이터 데이터베이스
+        const categories = {
+            airport: {
+                title: "공항 (Airport)",
+                icon: "✈️",
+                sentences: [
+                    { id: "a1", english: "Where is the check-in counter for Korean Air?", korean: "대한항공 체크인 카운터는 어디인가요?" },
+                    { id: "a2", english: "I would like a window seat, please.", korean: "창가 쪽 좌석으로 부탁드립니다." },
+                    { id: "a3", english: "Is this bag small enough for carry-on?", korean: "이 가방은 기내 반입이 가능한 크기인가요?" },
+                    { id: "a4", english: "I am here for sightseeing.", korean: "관광 목적으로 방문했습니다." }
+                ]
+            },
+            restaurant: {
+                title: "식당 (Restaurant)",
+                icon: "🍽️",
+                sentences: [
+                    { id: "r1", english: "Could we have a table for four, please?", korean: "4인석 테이블이 있을까요?" },
+                    { id: "r2", english: "What do you recommend here?", korean: "여기서 추천해 주실 만한 메뉴는 무엇인가요?" },
+                    { id: "r3", english: "I will have the ribeye steak with mashed potatoes.", korean: "립아이 스테이크와 매시드 포테이토로 할게요." },
+                    { id: "r4", english: "Check, please. Can we pay separately?", korean: "계산서 좀 주시겠어요? 따로 계산할 수 있을까요?" }
+                ]
+            },
+            hotel: {
+                title: "호텔 (Hotel)",
+                icon: "🏨",
+                sentences: [
+                    { id: "h1", english: "I would like to check in, under the name of Kim.", korean: "김이라는 이름으로 체크인하고 싶습니다." },
+                    { id: "h2", english: "Is breakfast included in my room rate?", korean: "제 방 요금에 아침 식사가 포함되어 있나요?" },
+                    { id: "h3", english: "Could I get some extra towels, please?", korean: "수건을 몇 장 더 받을 수 있을까요?" },
+                    { id: "h4", english: "What time is checkout tomorrow?", korean: "내일 체크아웃 시간은 언제인가요?" }
+                ]
+            },
+            business: {
+                title: "비즈니스 미팅 (Business)",
+                icon: "💼",
+                sentences: [
+                    { id: "b1", english: "Thank you all for coming to today's meeting.", korean: "오늘 회의에 참석해 주신 여러분 모두 감사합니다." },
+                    { id: "b2", english: "Let's move on to the next item on the agenda.", korean: "의제의 다음 안건으로 넘어가겠습니다." },
+                    { id: "b3", english: "Could you clarify your point on the budget proposal?", korean: "예산안에 대한 당신의 의견을 명확히 설명해 주시겠습니까?" },
+                    { id: "b4", english: "I will follow up with you by email tomorrow.", korean: "내일 이메일로 후속 조치를 취하겠습니다." }
+                ]
+            },
+            daily: {
+                title: "일상 대화 (Daily)",
+                icon: "💬",
+                sentences: [
+                    { id: "d1", english: "How have you been lately? It has been a while.", korean: "요즘 어떻게 지내셨어요? 오랜만이에요." },
+                    { id: "d2", english: "Could you tell me how to get to the subway station?", korean: "지하철역으로 가는 길을 알려주실 수 있나요?" },
+                    { id: "d3", english: "That sounds like a great plan. Count me in!", korean: "좋은 계획이네요. 저도 동참할게요!" },
+                    { id: "d4", english: "I am really looking forward to this weekend.", korean: "이번 주말이 정말 기대돼요." }
+                ]
+            }
+        };
+
+        // 앱 상태 관리 변수
+        let currentCategoryKey = "airport";
+        let currentSentenceIndex = 0;
+        let isRecording = false;
+        let recognition = null;
+        let recordingDuration = 0;
+        let recordingTimerInterval = null;
+        let practiceHistory = [];
+
+        // DOM Elements
+        const elCategoryList = document.getElementById("category-list");
+        const elSentenceList = document.getElementById("sentence-list");
+        const elCurrentCategoryTitle = document.getElementById("current-category-title");
+        const elCurrentCategoryEmoji = document.getElementById("current-category-emoji");
+        const elSentenceCount = document.getElementById("sentence-count");
+        
+        const elTargetEnglish = document.getElementById("target-english");
+        const elTargetKorean = document.getElementById("target-korean");
+        
+        const elBtnTTS = document.getElementById("btn-tts");
+        const elBtnRecord = document.getElementById("btn-record");
+        const elRecordIcon = document.getElementById("record-icon");
+        const elRecordStatus = document.getElementById("record-status");
+        const elRecordTimer = document.getElementById("record-timer");
+        
+        const elSimulatedText = document.getElementById("simulated-text");
+        const elBtnSimulate = document.getElementById("btn-simulate");
+        
+        const elResultPanel = document.getElementById("result-panel");
+        const elAnalysisScore = document.getElementById("analysis-score");
+        const elScoreCircle = document.getElementById("score-circle");
+        const elBadgeScoreRating = document.getElementById("badge-score-rating");
+        const elAnalysisHighlighted = document.getElementById("analysis-highlighted");
+        const elAnalysisRaw = document.getElementById("analysis-raw");
+        
+        const elHistoryList = document.getElementById("history-list");
+        const elBtnClearHistory = document.getElementById("btn-clear-history");
+        
+        const elGlobalAvgScore = document.getElementById("global-avg-score");
+        const elGlobalPracticeCount = document.getElementById("global-practice-count");
+
+        // 초기화 실행
+        window.addEventListener("DOMContentLoaded", () => {
+            initSpeechRecognition();
+            renderCategories();
+            loadCategory(currentCategoryKey);
+            loadHistoryFromStorage();
+            updateGlobalStats();
+            
+            // 이벤트 리스너 바인딩
+            elBtnTTS.addEventListener("click", playTargetTTS);
+            elBtnRecord.addEventListener("click", toggleRecording);
+            elBtnSimulate.addEventListener("click", triggerSimulatedPractice);
+            elBtnClearHistory.addEventListener("click", clearHistory);
+            
+            // 엔터 입력 시 시뮬레이션 즉시 실행
+            elSimulatedText.addEventListener("keypress", (e) => {
+                if (e.key === 'Enter') triggerSimulatedPractice();
+            });
+        });
+
+        // 1. 토스트 메시지 띄우기
+        function showToast(msg, icon = "ℹ️") {
+            const toast = document.getElementById("toast");
+            document.getElementById("toast-msg").innerText = msg;
+            document.getElementById("toast-icon").innerText = icon;
+            
+            toast.classList.remove("opacity-0", "translate-y-20", "pointer-events-none");
+            toast.classList.add("opacity-100", "translate-y-0");
+            
+            setTimeout(() => {
+                toast.classList.remove("opacity-100", "translate-y-0");
+                toast.classList.add("opacity-0", "translate-y-20", "pointer-events-none");
+            }, 3000);
+        }
+
+        // 2. 카테고리 렌더링
+        function renderCategories() {
+            elCategoryList.innerHTML = "";
+            Object.keys(categories).forEach(key => {
+                const cat = categories[key];
+                const btn = document.createElement("button");
+                btn.className = `category-btn text-left p-3 rounded-xl flex items-center gap-3 transition-all ${
+                    currentCategoryKey === key 
+                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-100" 
+                    : "bg-slate-50 hover:bg-slate-100 text-slate-700"
+                }`;
+                btn.innerHTML = `
+                    <span class="text-xl">${cat.icon}</span>
+                    <span class="font-medium text-sm sm:text-xs lg:text-sm flex-grow">${cat.title}</span>
+                `;
+                btn.onclick = () => selectCategory(key);
+                elCategoryList.appendChild(btn);
+            });
+        }
+
+        function selectCategory(key) {
+            currentCategoryKey = key;
+            currentSentenceIndex = 0;
+            renderCategories();
+            loadCategory(key);
+        }
+
+        // 3. 특정 카테고리 로드
+        function loadCategory(key) {
+            const cat = categories[key];
+            elCurrentCategoryTitle.innerText = cat.title;
+            elCurrentCategoryEmoji.innerText = cat.icon;
+            elSentenceCount.innerText = `${cat.sentences.length}개 문장`;
+
+            elSentenceList.innerHTML = "";
+            cat.sentences.forEach((s, idx) => {
+                const div = document.createElement("div");
+                div.className = `sentence-item p-3.5 rounded-xl border cursor-pointer transition-all ${
+                    currentSentenceIndex === idx
+                    ? "border-indigo-600 bg-indigo-50/50"
+                    : "border-slate-100 bg-white hover:bg-slate-50"
+                }`;
+                div.innerHTML = `
+                    <div class="flex items-start gap-2.5">
+                        <span class="text-xs font-bold text-indigo-500 mt-1">${idx + 1}</span>
+                        <div>
+                            <p class="font-semibold text-slate-800 text-sm md:text-base leading-tight">${s.english}</p>
+                            <p class="text-xs text-slate-500 mt-1 font-medium">${s.korean}</p>
+                        </div>
+                    </div>
+                `;
+                div.onclick = () => selectSentence(idx);
+                elSentenceList.appendChild(div);
+            });
+
+            selectSentence(currentSentenceIndex);
+        }
+
+        function selectSentence(idx) {
+            currentSentenceIndex = idx;
+            const cat = categories[currentCategoryKey];
+            const sentence = cat.sentences[idx];
+            
+            // 문장 하이라이트 클래스 갱신
+            const items = elSentenceList.querySelectorAll(".sentence-item");
+            items.forEach((item, index) => {
+                if (index === idx) {
+                    item.classList.add("border-indigo-600", "bg-indigo-50/50");
+                    item.classList.remove("border-slate-100", "bg-white");
+                } else {
+                    item.classList.remove("border-indigo-600", "bg-indigo-50/50");
+                    item.classList.add("border-slate-100", "bg-white");
+                }
+            });
+
+            elTargetEnglish.innerText = sentence.english;
+            elTargetKorean.innerText = sentence.korean;
+            
+            // 결과 창 숨김 및 폼 비우기
+            elResultPanel.classList.add("hidden");
+            elSimulatedText.value = "";
+        }
+
+        // 4. TTS 재생 (Web Speech Synthesis)
+        function playTargetTTS() {
+            const currentText = elTargetEnglish.innerText;
+            if (!currentText || currentText.includes("Please select")) {
+                showToast("문장을 먼저 선택해 주세요.", "⚠️");
+                return;
+            }
+
+            if ('speechSynthesis' in window) {
+                // 기존 재생이 중지되지 않았다면 중지
+                window.speechSynthesis.cancel();
+                
+                const utterance = new SpeechSynthesisUtterance(currentText);
+                utterance.lang = 'en-US'; // 영어 설정
+                
+                // 음성 선택 (가급적 영어가 설정된 남성/여성 목소리 매칭)
+                const voices = window.speechSynthesis.getVoices();
+                const englishVoice = voices.find(v => v.lang.startsWith('en-'));
+                if (englishVoice) {
+                    utterance.voice = englishVoice;
+                }
+                
+                utterance.rate = 0.9; // 속도 미세 조율 (따라하기 쉽도록 조금 천천히)
+                window.speechSynthesis.speak(utterance);
+                
+                showToast("원어민 발음 가이드가 재생됩니다.", "🔊");
+            } else {
+                showToast("이 브라우저는 음성 합성(TTS) 기능을 지원하지 않습니다.", "❌");
+            }
+        }
+
+        // 5. 음성 인식 초기화 (Web Speech API - SpeechRecognition)
+        function initSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            
+            if (SpeechRecognition) {
+                recognition = new SpeechRecognition();
+                recognition.continuous = false; // 한 문장 인식 후 자동 정지
+                recognition.lang = 'en-US'; // 영어 전용 인식
+                recognition.interimResults = false; // 중간 결과 반환 안 함
+
+                // 인식 시작 시
+                recognition.onstart = () => {
+                    isRecording = true;
+                    elRecordStatus.innerText = "말씀하세요...";
+                    elRecordStatus.className = "font-bold text-red-600";
+                    elRecordIcon.innerText = "🛑";
+                    elBtnRecord.classList.add("record-active");
+                    
+                    // 타이머 리셋 및 시작
+                    recordingDuration = 0;
+                    elRecordTimer.innerText = "경과 시간: 0초";
+                    recordingTimerInterval = setInterval(() => {
+                        recordingDuration++;
+                        elRecordTimer.innerText = `경과 시간: ${recordingDuration}초 (음성을 인식하고 있습니다)`;
+                    }, 1000);
+                };
+
+                // 인식 도중 에러 처리
+                recognition.onerror = (event) => {
+                    console.error("STT Error:", event.error);
+                    stopRecordingUI();
+                    
+                    if (event.error === 'not-allowed') {
+                        showToast("마이크 권한이 거부되었습니다. 주소창에서 권한을 승인해주세요.", "❌");
+                    } else if (event.error === 'no-speech') {
+                        showToast("감지된 음성이 없습니다. 조금 더 크고 또렷하게 말씀해 주세요.", "⚠️");
+                    } else {
+                        showToast(`녹음 에러가 발생했습니다: ${event.error}`, "❌");
+                    }
+                };
+
+                // 인식 완료 및 결과 수신 시
+                recognition.onresult = (event) => {
+                    stopRecordingUI();
+                    const spokenText = event.results[0][0].transcript;
+                    processPronunciation(spokenText);
+                };
+
+                // 인식 종료 시 (강제 정지 포함)
+                recognition.onend = () => {
+                    if (isRecording) {
+                        stopRecordingUI();
+                    }
+                };
+            } else {
+                // 브라우저에서 STT 미지원 시
+                elRecordTimer.innerHTML = "<span class='text-amber-500 font-semibold'>이 브라우저는 음성 인식 API를 온전히 지원하지 않습니다. 아래 '가상 테스트 입력'으로 발음을 점검해 보세요!</span>";
+                elBtnRecord.disabled = true;
+                elBtnRecord.className = "w-16 h-16 rounded-full bg-slate-300 text-slate-500 flex items-center justify-center cursor-not-allowed";
+            }
+        }
+
+        // 녹음 상태 UI 초기화
+        function stopRecordingUI() {
+            isRecording = false;
+            clearInterval(recordingTimerInterval);
+            elRecordStatus.innerText = "대기 중";
+            elRecordStatus.className = "font-bold text-slate-700";
+            elRecordIcon.innerText = "🎤";
+            elBtnRecord.classList.remove("record-active");
+            elRecordTimer.innerText = "클릭하여 발음 연습 시작";
+        }
+
+        // 녹음 시작/중지 토글
+        function toggleRecording() {
+            if (!recognition) {
+                showToast("현재 브라우저는 오디오 인식을 지원하지 않습니다.", "❌");
+                return;
+            }
+
+            const currentText = elTargetEnglish.innerText;
+            if (!currentText || currentText.includes("Please select")) {
+                showToast("연습할 문장을 먼저 선택하세요.", "⚠️");
+                return;
+            }
+
+            if (isRecording) {
+                recognition.stop();
+                showToast("음성 인식을 분석 중입니다...", "⏳");
+            } else {
+                try {
+                    recognition.start();
+                    showToast("녹음을 시작합니다. 화면의 영어를 큰 목소리로 읽어주세요.", "🎙️");
+                } catch (e) {
+                    console.error("Recognition start logic error:", e);
+                    recognition.stop();
+                    setTimeout(() => recognition.start(), 300);
+                }
+            }
+        }
+
+        // 6. 유사도 평가 및 하이라이트 알고리즘
+        // Levenshtein 거리를 활용하여 단어별 일치도 계산 (부분 오차 허용)
+        function getLevenshteinDistance(a, b) {
+            const matrix = [];
+            for (let i = 0; i <= b.length; i++) matrix[i] = [i];
+            for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
+
+            for (let i = 1; i <= b.length; i++) {
+                for (let j = 1; j <= a.length; j++) {
+                    if (b.charAt(i - 1) === a.charAt(j - 1)) {
+                        matrix[i][j] = matrix[i - 1][j - 1];
+                    } else {
+                        matrix[i][j] = Math.min(
+                            matrix[i - 1][j - 1] + 1, // 대체
+                            matrix[i][j - 1] + 1,     // 삽입
+                            matrix[i - 1][j] + 1      // 삭제
+                        );
+                    }
+                }
+            }
+            return matrix[b.length][a.length];
+        }
+
+        // 두 단어 간 유사도 계산 (0.0 ~ 1.0)
+        function getWordSimilarity(word1, word2) {
+            const w1 = word1.toLowerCase().trim();
+            const w2 = word2.toLowerCase().trim();
+            
+            if (w1 === w2) return 1.0;
+            
+            const distance = getLevenshteinDistance(w1, w2);
+            const maxLength = Math.max(w1.length, w2.length);
+            
+            return 1.0 - distance / maxLength;
+        }
+
+        // 핵심 평가 알고리즘: 원본 문장과 인식된 텍스트 정밀 비교
+        function evaluatePronunciation(targetStr, recognizedStr) {
+            // 구두점 제거 및 소문자 정렬 후 단어로 스플릿
+            const cleanText = (str) => str.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?]/g, "").trim();
+            
+            const targetWords = cleanText(targetStr).split(/\s+/).filter(Boolean);
+            const recognizedWords = cleanText(recognizedStr).split(/\s+/).filter(Boolean);
+            
+            let recIdx = 0;
+            let resultHTML = '';
+            let correctWeight = 0; // 가중치 점수 합산
+
+            targetWords.forEach((word) => {
+                const cleanWord = word.toLowerCase();
+                let bestMatchIdx = -1;
+                let maxSim = 0;
+
+                // 순차적 순서로 인식된 단어를 매칭하되, 오차가 생겼을 때 앞뒤 3단어 탐색 윈도우 제공
+                const searchWindow = 4;
+                for (let i = recIdx; i < Math.min(recognizedWords.length, recIdx + searchWindow); i++) {
+                    const sim = getWordSimilarity(cleanWord, recognizedWords[i]);
+                    if (sim > maxSim) {
+                        maxSim = sim;
+                        bestMatchIdx = i;
+                    }
+                }
+
+                // 매칭 유효성 판단 기준치 수립
+                if (maxSim >= 0.85) {
+                    // 녹색: 완벽에 가까운 일치 발음
+                    resultHTML += `<span class="text-emerald-400 font-semibold px-0.5" title="정확함 (매칭율: ${Math.round(maxSim*100)}%)">${word}</span> `;
+                    recIdx = bestMatchIdx + 1; // 인덱스를 찾은 위치 다음으로 갱신
+                    correctWeight += 1.0;
+                } else if (maxSim >= 0.5) {
+                    // 황색: 조금 틀렸거나 발음이 모호한 단어
+                    resultHTML += `<span class="text-yellow-400 font-semibold border-b-2 border-yellow-500/80 px-0.5" title="발음 주의 (내 발음: '${recognizedWords[bestMatchIdx]}')">${word}</span> `;
+                    recIdx = bestMatchIdx + 1;
+                    correctWeight += 0.5; // 절반 감점
+                } else {
+                    // 적색: 누락되거나 완전히 엉뚱하게 발음한 부분
+                    resultHTML += `<span class="text-red-400 font-semibold border-b-2 border-red-500/80 px-0.5" title="발음 틀림 또는 인식 실패">${word}</span> `;
+                    // 포인터는 제자리에 두어 다음 매칭 기회 제공
+                }
+            });
+
+            // 점수화 수치 환산 (100점 만점 기준)
+            const finalScore = Math.min(100, Math.round((correctWeight / targetWords.length) * 100));
+            return {
+                score: finalScore,
+                highlightedHTML: resultHTML.trim()
+            };
+        }
+
+        // 음성 발음 처리 통합 컨트롤러
+        function processPronunciation(spokenText) {
+            const targetText = elTargetEnglish.innerText;
+            
+            if (!spokenText || spokenText.trim() === "") {
+                showToast("인식된 텍스트가 부족합니다. 다시 녹음해주세요.", "⚠️");
+                return;
+            }
+
+            const evaluation = evaluatePronunciation(targetText, spokenText);
+            
+            // 결과 UI 반영
+            elResultPanel.classList.remove("hidden");
+            elAnalysisRaw.innerText = `"${spokenText}"`;
+            elAnalysisScore.innerText = evaluation.score;
+            elAnalysisHighlighted.innerHTML = evaluation.highlightedHTML;
+            
+            // 점수에 따른 도넛 서클 및 배지 색상 구분
+            updateScoreUI(evaluation.score);
+            
+            // 학습 내역 저장
+            saveToHistory({
+                target: targetText,
+                spoken: spokenText,
+                score: evaluation.score,
+                category: categories[currentCategoryKey].title,
+                timestamp: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
+            });
+            
+            showToast(`발음 결과가 도출되었습니다! 점수: ${evaluation.score}점`, "🎉");
+            
+            // 결과창 쪽으로 부드러운 스크롤 이동
+            elResultPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        // 가상 시뮬레이션 연습 실행
+        function triggerSimulatedPractice() {
+            const textVal = elSimulatedText.value.trim();
+            if (!textVal) {
+                showToast("테스트할 영어 발음 텍스트를 입력해주세요.", "⚠️");
+                return;
+            }
+            processPronunciation(textVal);
+        }
+
+        // 점수대별 그래픽 콤포넌트 색상 업데이트
+        function updateScoreUI(score) {
+            elScoreCircle.className = "relative w-28 h-28 flex items-center justify-center rounded-full border-8";
+            
+            if (score >= 90) {
+                elScoreCircle.classList.add("border-emerald-500");
+                elAnalysisScore.className = "text-3xl font-black text-emerald-600";
+                elBadgeScoreRating.innerText = "Excellent!";
+                elBadgeScoreRating.className = "text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200";
+            } else if (score >= 70) {
+                elScoreCircle.classList.add("border-blue-500");
+                elAnalysisScore.className = "text-3xl font-black text-blue-600";
+                elBadgeScoreRating.innerText = "Good Job!";
+                elBadgeScoreRating.className = "text-xs font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-600 border border-blue-200";
+            } else if (score >= 50) {
+                elScoreCircle.classList.add("border-yellow-500");
+                elAnalysisScore.className = "text-3xl font-black text-yellow-600";
+                elBadgeScoreRating.innerText = "Keep It Up!";
+                elBadgeScoreRating.className = "text-xs font-bold px-2.5 py-1 rounded-full bg-yellow-50 text-yellow-600 border border-yellow-200";
+            } else {
+                elScoreCircle.classList.add("border-red-400");
+                elAnalysisScore.className = "text-3xl font-black text-red-500";
+                elBadgeScoreRating.innerText = "Try Again";
+                elBadgeScoreRating.className = "text-xs font-bold px-2.5 py-1 rounded-full bg-red-50 text-red-500 border border-red-200";
+            }
+        }
+
+        // 7. 최근 연습 히스토리 관리
+        function saveToHistory(item) {
+            practiceHistory.unshift(item); // 처음에 삽입
+            if (practiceHistory.length > 15) {
+                practiceHistory.pop(); // 최대 15개 제한
+            }
+            localStorage.setItem('echo_practice_history', JSON.stringify(practiceHistory));
+            renderHistory();
+            updateGlobalStats();
+        }
+
+        function loadHistoryFromStorage() {
+            const raw = localStorage.getItem('echo_practice_history');
+            if (raw) {
+                try {
+                    practiceHistory = JSON.parse(raw);
+                } catch(e) {
+                    practiceHistory = [];
+                }
+            }
+            renderHistory();
+        }
+
+        function renderHistory() {
+            if (practiceHistory.length === 0) {
+                elHistoryList.innerHTML = `<p class="text-sm text-slate-400 text-center py-4">아직 연습한 내역이 없습니다. 첫 발음을 녹음해보세요!</p>`;
+                return;
+            }
+
+            elHistoryList.innerHTML = "";
+            practiceHistory.forEach((item, index) => {
+                const card = document.createElement("div");
+                card.className = "bg-slate-50 rounded-xl p-3 border border-slate-100 flex items-center justify-between gap-4 text-xs sm:text-sm";
+                
+                let scoreColor = "text-red-500";
+                let scoreBg = "bg-red-50";
+                if (item.score >= 90) { scoreColor = "text-emerald-600"; scoreBg = "bg-emerald-50"; }
+                else if (item.score >= 70) { scoreColor = "text-blue-600"; scoreBg = "bg-blue-50"; }
+                else if (item.score >= 50) { scoreColor = "text-yellow-600"; scoreBg = "bg-yellow-50"; }
+
+                card.innerHTML = `
+                    <div class="flex-grow min-w-0">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="text-[10px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded font-medium">${item.category}</span>
+                            <span class="text-[10px] text-slate-400">${item.timestamp}</span>
+                        </div>
+                        <p class="font-semibold text-slate-800 truncate">${item.target}</p>
+                        <p class="text-xs text-slate-400 italic truncate mt-0.5">인식: "${item.spoken}"</p>
+                    </div>
+                    <div class="${scoreBg} ${scoreColor} px-2.5 py-1.5 rounded-lg font-bold text-center min-w-[50px]">
+                        ${item.score}점
+                    </div>
+                `;
+                elHistoryList.appendChild(card);
+            });
+        }
+
+        function updateGlobalStats() {
+            if (practiceHistory.length === 0) {
+                elGlobalAvgScore.innerText = "0%";
+                elGlobalPracticeCount.innerText = "0회";
+                return;
+            }
+            
+            const totalScore = practiceHistory.reduce((sum, item) => sum + item.score, 0);
+            const avg = Math.round(totalScore / practiceHistory.length);
+            
+            elGlobalAvgScore.innerText = `${avg}%`;
+            elGlobalPracticeCount.innerText = `${practiceHistory.length}회`;
+        }
+
+        function clearHistory() {
+            if (confirm("정말로 모든 발음 연습 내역을 삭제하시겠습니까?")) {
+                practiceHistory = [];
+                localStorage.removeItem('echo_practice_history');
+                renderHistory();
+                updateGlobalStats();
+                showToast("모든 히스토리가 완전히 초기화되었습니다.", "🧹");
+            }
+        }
+    </script>
+</body>
+</html>
